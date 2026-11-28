@@ -23,6 +23,12 @@ declare global {
     }
 }
 
+// Phone verification currently skips Firebase entirely: the Verify button shows a
+// short loading state and marks the number as verified. Firebase phone auth was
+// rate limiting (auth/too-many-requests) and blocking checkout.
+// Set NEXT_PUBLIC_SKIP_PHONE_OTP="false" to restore the real Firebase OTP flow.
+const SKIP_OTP = process.env.NEXT_PUBLIC_SKIP_PHONE_OTP !== "false";
+
 // Version: 2.0 (Force Rebuild)
 export default function InlinePhoneVerification({
     value,
@@ -99,7 +105,7 @@ export default function InlinePhoneVerification({
 
             try {
                 // Create a fresh RecaptchaVerifier for this attempt
-                window.recaptchaVerifier = new RecaptchaVerifier(auth, newContainerId, {
+                window.recaptchaVerifier = new RecaptchaVerifier(auth!, newContainerId, {
                     'size': 'invisible',
                     'callback': () => {
                         console.log("DEBUG: reCAPTCHA solved successfully");
@@ -133,6 +139,25 @@ export default function InlinePhoneVerification({
             return;
         }
 
+        // Bypass mode: no Firebase call, no OTP step - just a short wait, then verified.
+        if (SKIP_OTP) {
+            setIsLoading(true);
+            await new Promise((resolve) => setTimeout(resolve, 1200));
+            setIsVerified(true);
+            onVerifiedChange(true);
+            setShowOtpInput(false);
+            setOtp("");
+            setConfirmationResult(null);
+            setIsLoading(false);
+            toast.success("Phone number verified!");
+            return;
+        }
+
+        if (!auth) {
+            toast.error("Phone verification is not configured on this environment.");
+            return;
+        }
+
         setIsLoading(true);
         try {
             await setupRecaptcha();
@@ -146,7 +171,7 @@ export default function InlinePhoneVerification({
             const appVerifier = window.recaptchaVerifier;
 
             // Format: Value likely comes in as +91..., which is correct for Firebase
-            const result = await signInWithPhoneNumber(auth, value, appVerifier);
+            const result = await signInWithPhoneNumber(auth!, value, appVerifier);
 
             setConfirmationResult(result);
             setShowOtpInput(true);

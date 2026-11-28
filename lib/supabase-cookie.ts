@@ -10,11 +10,24 @@ export function getSupabaseProjectRef(): string {
   
   // Extract project ref from URL (format: https://<project-ref>.supabase.co)
   const match = url.match(/https?:\/\/([^.]+)\.supabase\.co/);
-  if (!match || !match[1]) {
-    throw new Error('Invalid Supabase URL format');
+  if (match && match[1]) {
+    return match[1];
   }
-  
-  return match[1];
+
+  // Local / self-hosted Supabase (e.g. http://127.0.0.1:57321). supabase-js builds
+  // its storage key from the first hostname label, so mirror that here instead of
+  // throwing - otherwise session restore breaks outside of *.supabase.co.
+  try {
+    const host = new URL(url).hostname;
+    const label = host.split('.')[0];
+    if (label) {
+      return label;
+    }
+  } catch {
+    // fall through to the error below
+  }
+
+  throw new Error('Invalid Supabase URL format');
 }
 
 /**

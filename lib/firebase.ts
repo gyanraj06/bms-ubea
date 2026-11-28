@@ -1,4 +1,4 @@
-import { initializeApp, getApps, getApp } from "firebase/app";
+import { initializeApp, getApps, getApp, FirebaseApp } from "firebase/app";
 import { getAuth, Auth } from "firebase/auth";
 
 const firebaseConfig = {
@@ -11,10 +11,21 @@ const firebaseConfig = {
   measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID,
 };
 
-// Initialize Firebase app (singleton pattern)
-const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
+// Firebase is optional. When the web config is missing (local dev, or phone OTP
+// turned off via NEXT_PUBLIC_SKIP_PHONE_OTP) importing this module must not throw -
+// getAuth() with a blank apiKey used to crash the whole checkout page on render.
+let app: FirebaseApp | undefined;
+let auth: Auth | undefined;
 
-// Initialize Firebase Auth
-const auth: Auth = getAuth(app);
+if (firebaseConfig.apiKey) {
+  try {
+    app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
+    auth = getAuth(app);
+  } catch (error) {
+    console.warn("[Firebase] Initialisation failed; phone OTP is unavailable.", error);
+  }
+} else {
+  console.warn("[Firebase] No NEXT_PUBLIC_FIREBASE_API_KEY set; phone OTP is unavailable.");
+}
 
 export { app, auth };
